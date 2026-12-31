@@ -124,13 +124,6 @@ def _description_to_numpy_schema(desc: List[Description]) -> Dict[str, Any]:
     return {}
 
 
-def _description_to_pandas_schema(desc: List[Description]) -> Dict[str, Any]:
-    """Convert description to pandas DataFrame schema info."""
-    if get_pandas() is not None:
-        return dict(columns=[x.name for x in desc])
-    return {}
-
-
 def _decimalize_polars(desc: Description) -> Any:
     pl = get_polars()
     return pl.Decimal(desc.precision or 10, desc.scale or 0)  # type: ignore[union-attr]
@@ -271,7 +264,7 @@ def results_to_pandas(
         return res
     pd = get_pandas()
     if pd is not None:
-        schema = _description_to_pandas_schema(desc) if schema is None else schema
+        schema = _description_to_numpy_schema(desc) if schema is None else schema
         return pd.DataFrame(results_to_numpy(desc, res, single=single, schema=schema))
     warnings.warn(
         'pandas is not available; unable to convert to DataFrame',

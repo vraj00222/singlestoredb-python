@@ -6,6 +6,58 @@ import unittest
 from unittest import mock
 
 from singlestoredb import converters
+from singlestoredb.exceptions import ProgrammingError
+from singlestoredb.mysql.connection import Connection
+from singlestoredb.mysql.converters import escape_float
+
+try:
+    import numpy as np
+    has_numpy = True
+except ImportError:
+    has_numpy = False
+
+
+class TestEscapeFloat(unittest.TestCase):
+
+    def test_finite_values(self):
+        assert escape_float(1.5) == '1.5e0'
+        assert escape_float(-1.5) == '-1.5e0'
+        assert escape_float(1e300) == '1e+300'
+
+    def test_nan_and_infinity(self):
+        for value in [float('nan'), float('inf'), float('-inf')]:
+            with self.subTest(value=value):
+                with self.assertRaises(ProgrammingError):
+                    escape_float(value)
+
+        assert escape_float(float('nan'), nan_as_null=True) == 'NULL'
+        for value in [float('inf'), float('-inf')]:
+            with self.subTest(value=value):
+                assert escape_float(value, inf_as_null=True) == 'NULL'
+
+    @unittest.skipUnless(has_numpy, 'numpy is not installed')
+    def test_numpy_floats(self):
+        for dtype in [np.float16, np.float32, np.float64]:
+            with self.subTest(dtype=dtype):
+                assert escape_float(dtype(1.5)) == '1.5e0'
+                assert escape_float(dtype('-inf'), inf_as_null=True) == 'NULL'
+                with self.assertRaises(ProgrammingError):
+                    escape_float(dtype('-inf'))
+                with self.assertRaises(ProgrammingError):
+                    escape_float(dtype('nan'))
+
+    @unittest.skipUnless(has_numpy, 'numpy is not installed')
+    def test_connection_applies_null_flags_to_numpy_floats(self):
+        conn = Connection(
+            defer_connect=True, nan_as_null=True, inf_as_null=True,
+        )
+        for value in [
+            float('nan'), float('inf'), float('-inf'),
+            np.float16('-inf'), np.float32('nan'), np.float64('inf'),
+        ]:
+            with self.subTest(value=repr(value)):
+                assert conn.escape(value) == 'NULL'
+        assert conn.escape(np.float32(1.5)) == '1.5e0'
 
 
 @mock.patch('singlestoredb.converters.get_numpy', return_value=None)

@@ -173,17 +173,19 @@ def option_context(*args: Any, **kwargs: Any) -> Iterator[None]:
     """
     # Save old state and set new option values
     oldstate = {}
-    for key, value in iteroptions(*args, **kwargs):
-        key = key.lower()
-        oldstate[key] = get_option(key)
-        set_option(key, value)
+    try:
+        for key, value in iteroptions(*args, **kwargs):
+            key = key.lower()
+            oldstate[key] = get_option(key)
+            set_option(key, value)
 
-    # Yield control
-    yield
+        # Yield control
+        yield
 
-    # Set old state back
-    for key, value in oldstate.items():
-        set_option(key, value)
+    finally:
+        # Set old state back
+        for key, value in oldstate.items():
+            set_option(key, value)
 
 
 def _get_option_leaf_node(key: str) -> str:
@@ -522,7 +524,7 @@ def check_float(
                 (out, maximum),
             )
 
-    if multiple_of is not None and (out % int(multiple_of)) != 0:
+    if multiple_of is not None and (out % multiple_of) != 0:
         raise ValueError('%s is not a multiple of %s' % (out, multiple_of))
 
     return out

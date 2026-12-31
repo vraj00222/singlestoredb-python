@@ -29,6 +29,7 @@ from singlestoredb.config import describe_option
 from singlestoredb.config import get_default
 from singlestoredb.config import get_option
 from singlestoredb.config import get_suboptions
+from singlestoredb.config import option_context
 from singlestoredb.config import options
 from singlestoredb.config import reset_option
 from singlestoredb.config import set_option
@@ -251,6 +252,29 @@ class TestConfig(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             check_float(123.567, multiple_of=3)
+
+    def test_check_float_multiple_of(self):
+        self.assertEqual(check_float(1.5, multiple_of=0.5), 1.5)
+        self.assertEqual(check_float(1.5, multiple_of=1.5), 1.5)
+        with self.assertRaises(ValueError):
+            check_float(1.25, multiple_of=0.5)
+        with self.assertRaises(ValueError):
+            check_float(2.0, multiple_of=1.5)
+
+    def test_option_context_restores_on_exception(self):
+        self.assertFalse(get_option('local_infile'))
+        with self.assertRaises(RuntimeError):
+            with option_context('local_infile', True):
+                self.assertTrue(get_option('local_infile'))
+                raise RuntimeError('boom')
+        self.assertFalse(get_option('local_infile'))
+
+    def test_option_context_restores_on_bad_option(self):
+        self.assertFalse(get_option('local_infile'))
+        with self.assertRaises(KeyError):
+            with option_context('local_infile', True, 'results.foo', 1):
+                pass
+        self.assertFalse(get_option('local_infile'))
 
     def test_check_str(self):
         self.assertEqual(check_str('hi there'), 'hi there')

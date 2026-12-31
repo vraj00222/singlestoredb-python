@@ -629,13 +629,13 @@ class Connection(BaseConnection):
 
         if self.connection_params['nan_as_null'] or \
                 self.connection_params['inf_as_null']:
-            float_encoder = self.encoders.get(float)
-            if float_encoder is not None:
-                self.encoders[float] = functools.partial(
-                    float_encoder,
-                    nan_as_null=self.connection_params['nan_as_null'],
-                    inf_as_null=self.connection_params['inf_as_null'],
-                )
+            for typ, encoder in list(self.encoders.items()):
+                if encoder is converters.escape_float:
+                    self.encoders[typ] = functools.partial(
+                        encoder,
+                        nan_as_null=self.connection_params['nan_as_null'],
+                        inf_as_null=self.connection_params['inf_as_null'],
+                    )
 
         from .. import __version__ as VERSION_STRING
 
@@ -1053,26 +1053,35 @@ class Connection(BaseConnection):
         if 'port' not in out or not out['port']:
             out['port'] = int(get_option('port') or 3306)
 
-        # If there is no user and the password is empty, remove the password key.
-        if 'user' not in out and not out.get('password', None):
-            out.pop('password', None)
+        # Preserve credentials from the current connection if none were given
+        # in the URL.
+        if 'user' not in out:
+            out['user'] = self.user
+        if 'password' not in out:
+            out['password'] = self.password if 'user' not in urlp else ''
+
+        if out.get('host') is None:
+            raise err.InterfaceError(0, 'Connection URL must specify a host')
 
         if out['host'] == 'singlestore.com':
             raise err.InterfaceError(0, 'Connection URL has not been established')
+
+        if isinstance(out['password'], str):
+            password = out['password'].encode('latin-1')
+        else:
+            password = out['password'] or b''
 
         # If it's just a password change, we don't need to reconnect
         if self._sock is not None and \
                 (self.host, self.port, self.user, self.db) == \
                 (out['host'], out['port'], out['user'], out.get('database')):
+            self.password = password
             return
 
         self.host = out['host']
         self.port = out['port']
         self.user = out['user']
-        if isinstance(out['password'], str):
-            self.password = out['password'].encode('latin-1')
-        else:
-            self.password = out['password'] or b''
+        self.password = password
         self.db = out.get('database')
         try:
             self._in_sync = True

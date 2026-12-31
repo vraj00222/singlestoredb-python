@@ -1,4 +1,5 @@
 import datetime
+import math
 import time
 from decimal import Decimal
 from typing import Any
@@ -95,12 +96,12 @@ def escape_float(
     nan_as_null: bool = False,
     inf_as_null: bool = False,
 ) -> str:
-    s = repr(value)
-    if s == 'nan':
+    s = str(value)
+    if math.isnan(value):
         if nan_as_null:
             return 'NULL'
         raise ProgrammingError(0, '%s can not be used with SingleStoreDB' % s)
-    if s == 'inf':
+    if math.isinf(value):
         if inf_as_null:
             return 'NULL'
         raise ProgrammingError(0, '%s can not be used with SingleStoreDB' % s)

@@ -1103,20 +1103,6 @@ class Connection(connection.Connection):
         out.update(urlp)
         out = connection._cast_params(out)
 
-        # Set default port based on driver.
-        if 'port' not in out or not out['port']:
-            if out.get('driver', 'https') == 'http':
-                out['port'] = int(get_option('port') or 80)
-            else:
-                out['port'] = int(get_option('port') or 443)
-
-        # If there is no user and the password is empty, remove the password key.
-        if 'user' not in out and not out.get('password', None):
-            out.pop('password', None)
-
-        if out['host'] == 'singlestore.com':
-            raise InterfaceError(0, 'Connection URL has not been established')
-
         # Get current connection attributes
         curr_url = urlparse(self._url, scheme='singlestoredb', allow_fragments=True)
         if self._sess.auth is not None:
@@ -1124,15 +1110,38 @@ class Connection(connection.Connection):
         else:
             auth = (None, None)  # type: ignore
 
+        # Set default port based on driver.
+        if 'port' not in out or not out['port']:
+            if out.get('driver', 'https') == 'http':
+                out['port'] = int(get_option('http_port') or 80)
+            else:
+                out['port'] = int(get_option('http_port') or 443)
+
+        # Preserve credentials from the current session if none were given
+        # in the URL.
+        if 'user' not in out:
+            out['user'] = auth[0]
+        if 'password' not in out:
+            out['password'] = auth[1] if 'user' not in urlp else ''
+
+        if out.get('host') is None:
+            raise InterfaceError(0, 'Connection URL must specify a host')
+
+        if out['host'] == 'singlestore.com':
+            raise InterfaceError(0, 'Connection URL has not been established')
+
         # If it's just a password change, we don't need to reconnect
         if (curr_url.hostname, curr_url.port, auth[0], self._database) == \
                 (out['host'], out['port'], out['user'], out.get('database')):
+            if out['user'] is not None or out['password'] is not None:
+                self._sess.auth = (out['user'], out['password'])
             return
 
         try:
             self._in_sync = True
             sess = requests.Session()
-            sess.auth = (out['user'], out['password'])
+            if out['user'] is not None or out['password'] is not None:
+                sess.auth = (out['user'], out['password'])
             sess.headers.update(self._sess.headers)
             sess.verify = self._sess.verify
             sess.cert = self._sess.cert
